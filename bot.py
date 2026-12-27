@@ -165,12 +165,21 @@ class Venue:
             headers={"Authorization": f"Bearer {self.api_key}",
                      "Content-Type": "application/json",
                      "User-Agent": USER_AGENT})
-        try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                return json.loads(resp.read().decode())
-        except urllib.error.HTTPError as exc:
-            detail = exc.read().decode(errors="replace")[:400]
-            raise RuntimeError(f"{method} {path} -> HTTP {exc.code}: {detail}") from exc
+        # client_order_id is the venue's idempotency key, so retrying a
+        # dropped connection with the identical payload cannot double-fill.
+        last_exc: Exception | None = None
+        for attempt in range(3):
+            try:
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    return json.loads(resp.read().decode())
+            except urllib.error.HTTPError as exc:
+                detail = exc.read().decode(errors="replace")[:400]
+                raise RuntimeError(
+                    f"{method} {path} -> HTTP {exc.code}: {detail}") from exc
+            except (urllib.error.URLError, ConnectionError) as exc:
+                last_exc = exc
+                time.sleep(2 * (attempt + 1))
+        raise RuntimeError(f"{method} {path} failed after retries: {last_exc}")
 
     def account(self) -> dict:
         return self._call("GET", "/v1/account")
@@ -226,13 +235,18 @@ def run_round(venue: Venue, live: bool, hold_seconds: float,
     throttle = Decimal("1")
     planned: list[tuple[str, Decimal, Decimal]] = []
     gross = Decimal("0")
+    held: dict[str, Decimal] = {}
+    if live:
+        for position in venue.positions():
+            held[position.get("symbol", "")] = Decimal(
+                str(position.get("market_value", "0")))
     for symbol in SYMBOLS:
         price = prices.get(symbol)
         if price is None:
             summary["skipped"].append(symbol)
             continue
         leg_qty = long_slice_qty(symbol, price, equity, throttle,
-                                 Decimal("0"))
+                                 held.get(symbol, Decimal("0")))
         if leg_qty <= 0:
             summary["skipped"].append(symbol)
             continue
