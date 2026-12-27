@@ -57,7 +57,12 @@ MAX_GROSS_FRAC = Decimal("0.10")        # never more than 10% gross long
 MAX_ORDER_FRAC = Decimal("0.03")        # one order <= 3% of equity (venue cap 25%)
 MIN_NOTIONAL = Decimal("25")            # skip dust orders below $25
 DRAWDOWN_BRAKE = Decimal("0.02")        # flatten if equity falls 2% from peak
-QTY_QUANTUM = Decimal("0.00001")  # venue qty increment for these perps
+# Venue qty increments differ per perp; sizing floors to these steps.
+QTY_QUANTUM = {
+    "BTC-PERP.HYPERLIQUID": Decimal("0.00001"),
+    "ETH-PERP.HYPERLIQUID": Decimal("0.0001"),
+    "SOL-PERP.HYPERLIQUID": Decimal("0.01"),
+}
 
 
 def make_tag(commit8: str, n: int) -> str:
@@ -105,7 +110,8 @@ def long_slice_qty(symbol: str, price: Decimal, equity: Decimal,
     if gap < MIN_NOTIONAL:
         return Decimal("0")
     order_notional = min(gap, equity * MAX_ORDER_FRAC)
-    qty = (order_notional / price).quantize(QTY_QUANTUM, rounding=ROUND_DOWN)
+    qty = (order_notional / price).quantize(QTY_QUANTUM[symbol],
+                                            rounding=ROUND_DOWN)
     return qty if qty > 0 else Decimal("0")
 
 
@@ -253,7 +259,7 @@ def run_round(venue: Venue, live: bool, hold_seconds: float,
         # Split the leg into equal slices so entry price is averaged
         # across fills instead of taken in one print.
         slice_qty = (leg_qty / Decimal(slices)).quantize(
-            QTY_QUANTUM, rounding=ROUND_DOWN)
+            QTY_QUANTUM[symbol], rounding=ROUND_DOWN)
         for _ in range(slices):
             if slice_qty <= 0:
                 break
