@@ -57,7 +57,7 @@ MAX_GROSS_FRAC = Decimal("0.10")        # never more than 10% gross long
 MAX_ORDER_FRAC = Decimal("0.03")        # one order <= 3% of equity (venue cap 25%)
 MIN_NOTIONAL = Decimal("25")            # skip dust orders below $25
 DRAWDOWN_BRAKE = Decimal("0.02")        # flatten if equity falls 2% from peak
-QTY_QUANTUM = Decimal("0.000001")
+QTY_QUANTUM = Decimal("0.00001")  # venue qty increment for these perps
 
 
 def make_tag(commit8: str, n: int) -> str:
